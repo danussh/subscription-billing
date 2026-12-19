@@ -11,6 +11,7 @@ invoices.
 
 Design rationale, schema, state model, proration formula and retry policy are in
 **[DECISIONS.md](./DECISIONS.md)**.
+Diagrams of the system and its main flows are in **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
 
 ---
 
