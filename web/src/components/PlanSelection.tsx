@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ApiError, api } from '../api';
 import { date, intervalLabel, money, price } from '../format';
 import type { BillingInterval, Plan, PlanChangeQuote, Subscription } from '../types';
+import { Dialog } from './Dialog';
+import { FeatureList } from './FeatureList';
 
 interface Props {
   plans: Plan[];
@@ -29,6 +31,11 @@ export function PlanSelection({ plans, subscription, onChoose, onChanged }: Prop
     }
   };
 
+  const closeQuote = () => {
+    setQuote(null);
+    setError(null);
+  };
+
   const confirm = async () => {
     if (!subscription || !quote) return;
     setBusy(true);
@@ -47,37 +54,48 @@ export function PlanSelection({ plans, subscription, onChoose, onChanged }: Prop
   return (
     <section>
       <div className="section-head">
-        <h1>{subscription ? 'Change plan' : 'Choose a plan'}</h1>
+        <div>
+          <h1>{subscription ? 'Change plan' : 'Choose a plan'}</h1>
+          <p className="lead">
+            {subscription
+              ? 'Upgrades start today and you pay the difference. Downgrades start when your current period ends.'
+              : 'Pay monthly, or pay yearly and save. You can switch or cancel at any time.'}
+          </p>
+        </div>
         <div className="toggle">
           {(['month', 'year'] as const).map((i) => (
-            <button key={i} className={interval === i ? 'active' : ''} onClick={() => { setBillingInterval(i); setQuote(null); }}>
+            <button key={i} className={interval === i ? 'active' : ''} aria-pressed={interval === i} onClick={() => setBillingInterval(i)}>
               {i === 'month' ? 'Monthly' : 'Yearly'}
             </button>
           ))}
         </div>
       </div>
-      {error && <div className="banner error">{error}</div>}
+      {error && !quote && <div className="banner error" role="alert">{error}</div>}
 
       <div className="plans">
         {plans.map((p) => (
           <div key={p.id} className={`plan ${isCurrent(p) ? 'current' : ''}`}>
-            <h2>{p.name}</h2>
+            <div className="plan-head">
+              <h2>{p.name}</h2>
+              {isCurrent(p) && <span className="badge badge-credited">Your plan</span>}
+            </div>
             <div className="price">
               {money(price(p, interval))}
-              <span>/{interval === 'month' ? 'mo' : 'yr'}</span>
+              <span> per {interval}</span>
             </div>
-            <ul>
-              {p.features.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
+            <p className="saving">
+              {interval === 'year'
+                ? `Saves ${money(p.monthlyPriceCents * 12 - p.yearlyPriceCents)} compared with monthly`
+                : `Or ${money(p.yearlyPriceCents)} per year`}
+            </p>
+            <FeatureList features={p.features} />
             {isCurrent(p) ? (
               <button disabled>Current plan</button>
             ) : isPending(p) ? (
               <button disabled>Scheduled for {date(subscription!.currentPeriodEnd)}</button>
             ) : (
               <button className="primary" onClick={() => select(p)}>
-                {subscription ? 'Switch to this plan' : 'Select'}
+                {subscription ? `Switch to ${p.name}` : `Select ${p.name}`}
               </button>
             )}
           </div>
@@ -85,15 +103,16 @@ export function PlanSelection({ plans, subscription, onChoose, onChanged }: Prop
       </div>
 
       {quote && (
-        <div className="panel quote">
-          <h3>
-            {quote.quote.kind === 'upgrade' ? 'Upgrade' : 'Downgrade'} to {quote.plan.name} ({intervalLabel(interval)})
-          </h3>
+        <Dialog
+          title={`${quote.quote.kind === 'upgrade' ? 'Upgrade' : 'Downgrade'} to ${quote.plan.name} (${intervalLabel(interval)})`}
+          onClose={closeQuote}
+        >
+          {error && <div className="banner error" role="alert">{error}</div>}
           {quote.quote.effective === 'period_end' ? (
             <p>
               Downgrades take effect at the end of your current billing period, on{' '}
               <strong>{date(quote.quote.effectiveAt)}</strong>. You keep your current plan until then and won’t be
-              charged now. From then on you’ll pay {money(price(quote.plan, interval))}/{intervalLabel(interval)}.
+              charged now. From then on you’ll pay {money(price(quote.plan, interval))} per {interval}.
             </p>
           ) : (
             <>
@@ -128,12 +147,12 @@ export function PlanSelection({ plans, subscription, onChoose, onChanged }: Prop
             </>
           )}
           <div className="actions">
-            <button onClick={() => setQuote(null)}>Cancel</button>
+            <button onClick={closeQuote}>Keep current plan</button>
             <button className="primary" disabled={busy} onClick={confirm}>
               {busy ? 'Processing…' : quote.quote.kind === 'upgrade' ? 'Confirm upgrade' : 'Schedule downgrade'}
             </button>
           </div>
-        </div>
+        </Dialog>
       )}
     </section>
   );

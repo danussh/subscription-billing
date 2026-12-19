@@ -25,3 +25,11 @@ export const price = (plan: Plan, interval: BillingInterval) =>
   interval === 'month' ? plan.monthlyPriceCents : plan.yearlyPriceCents;
 
 export const intervalLabel = (i: BillingInterval) => (i === 'month' ? 'monthly' : 'yearly');
+
+const DAY_MS = 86_400_000;
+
+/** Whole days from one instant to another, rounded up and never negative. */
+export const daysBetween = (from: string, to: string) =>
+  Math.max(0, Math.ceil((new Date(to).getTime() - new Date(from).getTime()) / DAY_MS));
+
+export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;

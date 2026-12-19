@@ -3,11 +3,12 @@ import { api } from './api';
 import { BillingSimulator } from './components/BillingSimulator';
 import { Checkout } from './components/Checkout';
 import { Dashboard } from './components/Dashboard';
+import { Guide } from './components/Guide';
 import { InvoiceHistory } from './components/InvoiceHistory';
 import { PlanSelection } from './components/PlanSelection';
 import type { BillingEvent, BillingInterval, InvoiceWithDetails, Me, Plan, Subscription } from './types';
 
-type View = 'plans' | 'checkout' | 'dashboard' | 'invoices';
+type View = 'plans' | 'checkout' | 'dashboard' | 'invoices' | 'guide';
 
 export interface AppState {
   plans: Plan[];
@@ -46,13 +47,18 @@ export function App() {
     });
   }, [refresh]);
 
-  const pushEvents = (events: BillingEvent[]) => setLog((l) => [...events.slice().reverse(), ...l].slice(0, 50));
+  const pushEvents = (events: BillingEvent[]) =>
+    setLog((l) => {
+      // Repeated "nothing was due" entries would bury the real events, so keep only the latest.
+      const previous = events[0]?.type === 'noop' && l[0]?.type === 'noop' ? l.slice(1) : l;
+      return [...events.slice().reverse(), ...previous].slice(0, 50);
+    });
   const live = state.subscription && state.subscription.status !== 'canceled' ? state.subscription : null;
 
   return (
     <div className="layout">
       <header className="topbar">
-        <div className="brand">◆ Billing Demo</div>
+        <div className="brand">Billing Demo</div>
         <nav>
           <button className={view === 'plans' || view === 'checkout' ? 'active' : ''} onClick={() => setView('plans')}>
             Plans
@@ -62,6 +68,9 @@ export function App() {
           </button>
           <button className={view === 'invoices' ? 'active' : ''} onClick={() => setView('invoices')}>
             Invoices <span className="count">{state.invoices.length}</span>
+          </button>
+          <button className={view === 'guide' ? 'active' : ''} onClick={() => setView('guide')}>
+            How it works
           </button>
         </nav>
         <div className="user">{state.me?.user.email}</div>
@@ -102,17 +111,21 @@ export function App() {
             <Dashboard
               subscription={state.subscription}
               me={state.me}
+              invoices={state.invoices}
               onRefresh={refresh}
               onChangePlan={() => setView('plans')}
+              onViewInvoices={() => setView('invoices')}
               onEvents={pushEvents}
             />
           )}
           {view === 'invoices' && <InvoiceHistory invoices={state.invoices} />}
+          {view === 'guide' && <Guide onStart={() => setView('plans')} />}
         </main>
         <aside>
           <BillingSimulator
             now={state.me?.now ?? null}
             subscription={live}
+            creditCents={state.me?.user.creditBalanceCents ?? 0}
             log={log}
             onEvents={pushEvents}
             onRefresh={refresh}

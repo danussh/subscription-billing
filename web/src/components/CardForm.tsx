@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import type { CardInput } from '../types';
+import { CardVisual, guessBrand } from './CardVisual';
 
 const TEST_CARD_LABELS: Record<string, string> = {
-  success: 'Succeeds',
+  success: 'Always works',
   declined: 'Always declined',
   insufficientFunds: 'Insufficient funds',
-  failsAfterFirstCharge: 'Succeeds once, then declines (renewal failure)',
+  failsAfterFirstCharge: 'Works once, then fails',
 };
 
 interface Props {
@@ -32,6 +33,26 @@ export function CardForm({ submitLabel, busy, testCards, onSubmit }: Props) {
 
   return (
     <form className="card-form" onSubmit={submit}>
+      <CardVisual brand={guessBrand(number)} number={number} expiry={expiry} />
+      <div className="test-cards">
+        <span>Pick a test card. Don’t enter a real one.</span>
+        <div>
+          {Object.entries(testCards).map(([key, value]) => {
+            const formatted = value.replace(/(\d{4})(?=\d)/g, '$1 ');
+            return (
+              <button
+                type="button"
+                key={key}
+                className={`test-card ${number === formatted ? 'active' : ''}`}
+                aria-pressed={number === formatted}
+                onClick={() => setNumber(formatted)}
+              >
+                <strong>{value.slice(-4)}</strong> {TEST_CARD_LABELS[key] ?? key}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <label>
         Card number
         <input value={number} onChange={(e) => setNumber(e.target.value)} inputMode="numeric" autoComplete="off" />
@@ -46,16 +67,8 @@ export function CardForm({ submitLabel, busy, testCards, onSubmit }: Props) {
           <input value={cvc} onChange={(e) => setCvc(e.target.value)} inputMode="numeric" maxLength={4} />
         </label>
       </div>
-      {error && <div className="inline-error">{error}</div>}
-      <div className="test-cards">
-        <span>Test cards:</span>
-        {Object.entries(testCards).map(([key, value]) => (
-          <button type="button" key={key} className="chip" onClick={() => setNumber(value.replace(/(\d{4})(?=\d)/g, '$1 '))}>
-            …{value.slice(-4)} <small>{TEST_CARD_LABELS[key] ?? key}</small>
-          </button>
-        ))}
-      </div>
-      <button className="primary" type="submit" disabled={busy}>
+      {error && <div className="inline-error" role="alert">{error}</div>}
+      <button className="primary large" type="submit" disabled={busy}>
         {busy ? 'Processing…' : submitLabel}
       </button>
     </form>

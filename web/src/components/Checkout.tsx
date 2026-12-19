@@ -3,6 +3,8 @@ import { ApiError, api } from '../api';
 import { intervalLabel, money, price } from '../format';
 import type { BillingInterval, CardInput, Plan } from '../types';
 import { CardForm } from './CardForm';
+import { FeatureList } from './FeatureList';
+import { Icon } from './Icon';
 
 interface Props {
   plan: Plan;
@@ -32,21 +34,35 @@ export function Checkout({ plan, interval, testCards, onBack, onSuccess, onFailu
     }
   };
 
+  const total = money(price(plan, interval));
+
   return (
-    <section className="narrow">
-      <button className="link" onClick={onBack}>
-        ← Back to plans
+    <section>
+      <button className="link back" onClick={onBack}>
+        <Icon name="back" /> Back to plans
       </button>
       <h1>Checkout</h1>
-      <div className="panel summary">
-        <div>
-          <strong>{plan.name}</strong> · billed {intervalLabel(interval)}
+      {error && <div className="banner error" role="alert">{error}</div>}
+      <div className="checkout">
+        <div className="panel">
+          <h3>Card details</h3>
+          <CardForm submitLabel={`Pay ${total}`} busy={busy} testCards={testCards} onSubmit={pay} />
         </div>
-        <div className="price-sm">{money(price(plan, interval))}</div>
-      </div>
-      {error && <div className="banner error">{error}</div>}
-      <div className="panel">
-        <CardForm submitLabel={`Pay ${money(price(plan, interval))}`} busy={busy} testCards={testCards} onSubmit={pay} />
+        <div className="panel order">
+          <h3>Order summary</h3>
+          <div className="order-line">
+            <span>
+              {plan.name}, billed {intervalLabel(interval)}
+            </span>
+            <span className="num">{total}</span>
+          </div>
+          <FeatureList features={plan.features} />
+          <div className="order-line total">
+            <span>Due today</span>
+            <span className="num">{total}</span>
+          </div>
+          <p className="muted">Renews every {interval} at the same price until you cancel.</p>
+        </div>
       </div>
     </section>
   );

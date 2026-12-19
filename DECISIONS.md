@@ -45,10 +45,24 @@ HTTP (Express) ─► Services ─► Repositories ─► SQLite
 - **`container.ts`** is the composition root and wires dependencies explicitly. There is no
   DI framework.
 
-**Stack choice.** I chose TypeScript and SQLite to keep setup at one command. better-sqlite3
-is synchronous, which makes transactions trivial and correct
-(`db.transaction(fn)` is atomic with no interleaving). The schema uses portable SQL:
-partial unique indexes, CHECKs, and FKs. The trade-off is covered in §13.
+### Technology choices
+
+The brief leaves the stack open. I optimised for three things: one-command setup for a
+reviewer, strong data integrity, and few layers between the reader and the billing logic.
+
+| Choice | Why | Alternatives considered |
+|---|---|---|
+| **SQLite** (better-sqlite3) | Billing data is relational and needs atomic writes and constraints. SQLite provides transactions, foreign keys, CHECKs and partial unique indexes with no server to install. better-sqlite3 is synchronous, so nothing can interleave inside `db.transaction(fn)`. | **Postgres:** my choice for production, but it adds a server or Docker to the setup. **MongoDB:** a weaker fit for relational data with cross-entity constraints. **In-memory:** loses data on restart and enforces nothing. |
+| **Plain SQL, no ORM** | Constraints and transaction boundaries stay visible, and they are a key part of this design. All SQL for the billing entities sits in `repositories/`. The cost is hand-written row mapping. | Prisma, Drizzle: less boilerplate, but another layer to read through. |
+| **TypeScript** | One language for server and UI. Statuses, intervals and billing reasons are union types, so an invalid value is a compile error. | Plain JavaScript: no such check. |
+| **Express 5** | Small and widely known. It forwards rejected promises to the error middleware, so handlers need no wrappers. | NestJS: more structure than about 20 routes need. Fastify: equally suitable, but its speed isn't needed here. |
+| **Zod** | Validates every request body at the HTTP boundary and infers its TypeScript type, so services receive well-formed input. | Hand-written checks: easy to let drift from the types. |
+| **React + Vite** | Five simple screens as static files, which the API server can also serve, so `npm start` uses one port. | Next.js: server rendering and routing add nothing here. |
+| **Vitest + Supertest** | Runs TypeScript directly, and covers both pure functions and real HTTP requests. | Jest: needs extra TypeScript and ESM configuration. |
+
+**Moving to Postgres.** The schema would carry over with small changes, but the repositories
+and transactions would become asynchronous, and the in-process lock would become row locks
+(§10). The remaining limits of SQLite are covered in §13.
 
 ## 2. Data model
 

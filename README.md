@@ -54,21 +54,47 @@ expiry and any 3–4 digit CVV work. The checkout form has one-click buttons for
 
 ## Demo walkthrough
 
+The **How it works** tab in the app explains the simulator and lists short scenarios to try.
+
 1. **Plans** → choose a billing period → **Select** a plan → pay with `…4242`. You get an
    active subscription and a paid invoice.
 2. **Upgrade:** on Plans, pick a higher tier. A proration preview appears. Confirm to be
    charged the prorated difference right away.
 3. **Downgrade:** pick a lower tier. It is scheduled for the period end (shown as a banner),
    and you can withdraw it.
-4. **▶ Simulate billing cycle** (right sidebar) jumps the simulated clock to the next billing
+4. **Proration credit:** reset, subscribe to **Pro yearly** ($300), then switch the toggle to
+   **Monthly** and pick **Enterprise** ($100/month). The unused yearly time is worth more than
+   the new price, so you get a **credited** invoice of −$200 and a $200 account credit. The
+   next two renewals are paid from that credit, so the card isn't charged.
+5. **▶ Simulate billing cycle** (right sidebar) jumps the simulated clock to the next billing
    event and runs billing. A renewal invoice appears, or the scheduled downgrade is applied.
-5. **Dunning:** reset, then subscribe with `…0341`. Simulate a cycle: the renewal fails and
+6. **Dunning:** reset, then subscribe with `…0341`. Simulate a cycle: the renewal fails and
    the subscription goes **Past due**. Each further simulation runs the next retry
    (day +1, +3, +7). After the last one the subscription is **cancelled automatically**.
    You can also **Update card** to `…4242` while past due, which retries straight away and
    reactivates the subscription.
-6. **Cancel:** *Cancel at period end* (can be undone with *Resume*) or *Cancel immediately*.
-7. **Invoices:** click a row to see its line items, credit applied, and every payment attempt.
+7. **Cancel:** press **Cancel subscription**, then choose *Cancel at period end* (can be undone with *Resume*) or *Cancel immediately*.
+8. **Invoices:** click a row to see its line items, credit applied, and every payment attempt.
+
+## Requirements coverage
+
+Where each requirement in the brief is implemented (all paths under `server/src` unless noted).
+
+| Requirement | Implementation | Code |
+| ----------- | -------------- | ---- |
+| 1. Seed Basic / Pro / Enterprise | Seeded on boot. Prices are in cents, and a `null` project limit means unlimited | `db/seed.ts` |
+| 2. Subscribe; a successful payment creates an active subscription and an invoice | The subscription row is created only after the charge succeeds | `services/subscriptionService.ts` (`subscribe`) |
+| 2. A failed payment creates no subscription and shows an error | `402` with the decline reason plus a `failed` invoice. The UI says no subscription was created | `subscribe`, `web/src/components/Checkout.tsx` |
+| 3. Upgrade / downgrade with proration | Upgrades are immediate and prorated. Downgrades are scheduled for period end. See DECISIONS §4 | `domain/planChange.ts`, `domain/proration.ts`, `changePlan` |
+| 4. Cancel immediately / at period end | Both, and a period-end cancellation can be undone | `cancel`, `services/billingService.ts` (`renew`) |
+| 5. Simulate a billing cycle (API or UI) | `POST /billing/simulate-cycle` and the sidebar button. Success extends the period and creates an invoice; failure sets Past due | `billingService.ts` (`simulateNextCycle`, `renew`) |
+| 6. Deterministic failures, retry policy, auto-cancel | Card `…0002` and others fail (see Test cards). Retries on day +1, +3, +7, then the subscription is cancelled. See DECISIONS §7 | `gateway/mockPaymentGateway.ts`, `domain/dunning.ts`, `billingService.ts` (`retryScheduled`) |
+| 7. Invoices: initial, renewal, proration charge and credit, failed | `billingReason` plus statuses `paid`, `open`, `failed`, `void`, `credited`. Each invoice has a date, amount, status, description, line items and payment attempts | `repositories/invoiceRepository.ts`, `web/src/components/InvoiceHistory.tsx` |
+| Mock gateway as a separate module, idempotent | A `PaymentGateway` interface and a mock with its own tables. Idempotency keys are derived from the attempt. See DECISIONS §9–10 | `gateway/`, `services/paymentService.ts` |
+| Data model: User, Plans, Subscription, Payment Method, Invoice | Plus invoice lines, payment attempts, an audit log and idempotency keys. Cards are stored as brand and last4 only | `db/schema.ts`, DECISIONS §2 |
+| REST APIs | See [API](#api) below | `http/routes/index.ts` |
+| UI: plans, checkout, dashboard, invoices, simulate button | One component for each | `web/src/components/` |
+| Tests for critical business logic | 65 tests covering proration, billing periods, gateway, plan changes, dunning, crash recovery and HTTP | `server/test/` |
 
 ---
 
@@ -220,7 +246,7 @@ server/src
   db/             Schema, seed
   container.ts    Composition root (dependency wiring)
 server/test       domain, gateway, subscriptions, billing, api tests
-web/src           React UI: PlanSelection, Checkout, Dashboard, InvoiceHistory, BillingSimulator
+web/src           React UI: PlanSelection, Checkout, Dashboard, InvoiceHistory, BillingSimulator, Guide
 ```
 
 ## Assumptions
